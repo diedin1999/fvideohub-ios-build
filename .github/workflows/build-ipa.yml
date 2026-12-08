@@ -1,0 +1,72 @@
+name: build-ipa
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack source
+        run: |
+          set -e
+          unzip -o source.zip -d .
+          rm -f source.zip
+          ls -la
+          test -f package.json
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Install JS deps
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build web assets
+        run: pnpm build
+
+      - name: Init iOS project
+        run: pnpm tauri ios init --ci
+
+      - name: Build unsigned app
+        run: |
+          set -e
+          cd src-tauri/gen/apple
+          PROJ=$(ls -d *.xcodeproj | head -1)
+          SCHEME=$(basename "$PROJ" .xcodeproj)
+          echo "proj=$PROJ scheme=$SCHEME"
+          xcodebuild -project "$PROJ" -scheme "$SCHEME" -configuration release -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -e
+          APP=$(find src-tauri/gen/apple/build/Build/Products -maxdepth 3 -name "*.app" | head -1)
+          echo "app=$APP"
+          test -n "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qr FVideoHub-unsigned.ipa Payload
+          ls -lh FVideoHub-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FVideoHub-unsigned-ipa
+          path: FVideoHub-unsigned.ipa
+          if-no-files-found: error
