@@ -48,6 +48,19 @@ jobs:
       - name: Init iOS project
         run: pnpm tauri ios init --ci
 
+      - name: Allow local network playback (ATS)
+        run: |
+          set -e
+          find src-tauri/gen/apple -name Info.plist -not -path "*/build/*" -print
+          while IFS= read -r PLIST; do
+            [ -n "$PLIST" ] || continue
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity dict" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsArbitraryLoads bool true" "$PLIST" 2>/dev/null || true
+            /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$PLIST" 2>/dev/null || true
+            echo "--- $PLIST"
+            /usr/libexec/PlistBuddy -c "Print :NSAppTransportSecurity" "$PLIST"
+          done < <(find src-tauri/gen/apple -name Info.plist -not -path "*/build/*")
+
       - name: Build iOS app without signing
         run: pnpm tauri ios build --no-sign --verbose
 
