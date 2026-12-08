@@ -21,6 +21,9 @@ jobs:
           ls -la
           test -f package.json
 
+      - name: Normalize pnpm workspace
+        run: rm -f pnpm-workspace.yaml
+
       - uses: pnpm/action-setup@v4
         with:
           version: 9
